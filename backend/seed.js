@@ -1,6 +1,8 @@
 ﻿const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
 require('dotenv').config();
 const HospitalRecord = require('./models/HospitalRecord');
+const User = require('./models/User');
 
 const rawRecords = [
   {
@@ -12,7 +14,8 @@ const rawRecords = [
     rawDiagnosis: 'viral fever and severe headache',
     admissionDate: new Date('2026-11-01'),
     dischargeDate: new Date('2026-11-04'),
-    billingAmount: 14500
+    billingAmount: 14500,
+    claimStatus: 'Pending Audit'
   },
   {
     hospitalName: 'Fortis Escorts Jaipur',
@@ -23,7 +26,8 @@ const rawRecords = [
     rawDiagnosis: 'J06.9',
     admissionDate: new Date('2026-11-18'),
     dischargeDate: new Date('2026-11-18'),
-    billingAmount: 1200
+    billingAmount: 1200,
+    claimStatus: 'Pending Audit'
   },
   {
     hospitalName: 'Narayana Multispeciality',
@@ -34,7 +38,8 @@ const rawRecords = [
     rawDiagnosis: 'uncontrolled blood sugar high',
     admissionDate: new Date('2026-12-01'),
     dischargeDate: null,
-    billingAmount: 32000
+    billingAmount: 32000,
+    claimStatus: 'Pending Audit'
   },
   {
     hospitalName: 'Santokba Durlabhji',
@@ -45,49 +50,64 @@ const rawRecords = [
     rawDiagnosis: 'E11.9',
     admissionDate: new Date('2026-12-05'),
     dischargeDate: new Date('2026-12-05'),
-    billingAmount: 2800
+    billingAmount: 2800,
+    claimStatus: 'Verified'
   }
 ];
 
-function normalizeAndFlag(records) {
-  const seenPhones = new Set();
+function normalizeRecord(rec, seenPhones) {
+  const flags = [];
+  let icdCode = rec.rawDiagnosis.trim();
 
-  return records.map((rec) => {
-    const flags = [];
-    let icdCode = rec.rawDiagnosis;
+  if (!/^[A-Z]\d{2}(\.\d+)?$/.test(icdCode)) {
+    flags.push('FREE_TEXT_DIAGNOSIS');
+    const lower = rec.rawDiagnosis.toLowerCase();
+    if (lower.includes('fever')) icdCode = 'B34.9 (Mapped)';
+    else if (lower.includes('sugar') || lower.includes('diabetes')) icdCode = 'E11.9 (Mapped)';
+    else icdCode = 'R69 (Unclassified)';
+  }
 
-    if (!/^[A-Z]\d{2}(\.\d+)?$/.test(rec.rawDiagnosis.trim())) {
-      flags.push('FREE_TEXT_DIAGNOSIS');
-      if (rec.rawDiagnosis.toLowerCase().includes('fever')) icdCode = 'B34.9 (Mapped)';
-      else if (rec.rawDiagnosis.toLowerCase().includes('sugar')) icdCode = 'E11.9 (Mapped)';
-      else icdCode = 'R69 (Unclassified)';
-    }
+  if (!rec.dischargeDate) {
+    flags.push('MISSING_DISCHARGE_DATE');
+  }
 
-    if (!rec.dischargeDate) {
-      flags.push('MISSING_DISCHARGE_DATE');
-    }
+  if (seenPhones.has(rec.phone)) {
+    flags.push('DUPLICATE_PATIENT_ID');
+  }
+  seenPhones.add(rec.phone);
 
-    if (seenPhones.has(rec.phone)) {
-      flags.push('DUPLICATE_PATIENT_ID');
-    }
-    seenPhones.add(rec.phone);
-
-    return { ...rec, icdCode, dataQualityFlags: flags };
-  });
+  return { ...rec, icdCode, dataQualityFlags: flags };
 }
 
 async function runSeed() {
-  console.log('Connecting to MongoDB...');
+  if (!process.env.MONGO_URI || process.env.MONGO_URI.includes('<cluster>')) {
+    throw new Error('Set a real MONGO_URI in backend/.env before running seed.js');
+  }
+
   await mongoose.connect(process.env.MONGO_URI);
-  console.log('Connected! Seeding records...');
+
+  const hashedPassword = await bcrypt.hash('Admin@123', 10);
+  await User.findOneAndUpdate(
+    { email: 'admin@jaipurclinic.in' },
+    {
+      name: 'Dr. Abhimanyu (Admin)',
+      email: 'admin@jaipurclinic.in',
+      password: hashedPassword,
+      role: 'admin'
+    },
+    { upsert: true, new: true }
+  );
+
   await HospitalRecord.deleteMany({});
-  const cleaned = normalizeAndFlag(rawRecords);
+  const seenPhones = new Set();
+  const cleaned = rawRecords.map((r) => normalizeRecord(r, seenPhones));
   const inserted = await HospitalRecord.insertMany(cleaned);
-  console.log(`Seeded ${inserted.length} hospital records successfully.`);
+
+  console.log(`Seeded admin user + ${inserted.length} normalized hospital records.`);
   process.exit(0);
 }
 
 runSeed().catch((err) => {
-  console.error('Seed error:', err);
+  console.error('Seed error:', err.message);
   process.exit(1);
 });
