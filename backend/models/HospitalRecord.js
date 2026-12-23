@@ -16,6 +16,11 @@ const hospitalRecordSchema = new mongoose.Schema(
     admissionDate: { type: Date, required: true },
     dischargeDate: { type: Date, default: null },
     billingAmount: { type: Number, required: true },
+    claimStatus: {
+      type: String,
+      enum: ['Pending Audit', 'Verified'],
+      default: 'Pending Audit'
+    },
     dataQualityFlags: [{ type: String }]
   },
   { timestamps: true }

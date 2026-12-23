@@ -108,14 +108,16 @@ cd backend
 npm install
 ```
 
-Create a `.env` file using `.env.example`.
+Create `backend/.env` using `backend/.env.example`.
 
 Configure the following environment variables:
 
 ```env
 PORT=5000
-MONGODB_URI=your_mongodb_connection_string
-JWT_SECRET=your_strong_random_secret
+MONGO_URI=your_mongodb_connection_string
+JWT_ACCESS_SECRET=your_strong_random_access_secret
+JWT_REFRESH_SECRET=your_strong_random_refresh_secret
+CORS_ORIGIN=https://your-vercel-app.vercel.app
 ```
 
 Start the backend:

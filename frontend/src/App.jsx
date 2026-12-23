@@ -1,7 +1,13 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
 import './App.css';
 
-const API_BASE = 'http://localhost:5000/api';
+const configuredApiBase =
+  import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL;
+const API_BASE = configuredApiBase
+  ? (configuredApiBase.replace(/\/+$/, '').endsWith('/api')
+      ? configuredApiBase.replace(/\/+$/, '')
+      : `${configuredApiBase.replace(/\/+$/, '')}/api`)
+  : (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
 
 function BrandLogo({ size = 36 }) {
   return (
@@ -241,7 +247,13 @@ export default function App() {
         fetch(`${API_BASE}/records/summary`, { headers }),
       ]);
       const recData = await recRes.json();
-      if (!recRes.ok) throw new Error(recData.message || 'Failed to fetch records');
+      if (!recRes.ok) {
+        if (recRes.status === 401 || recRes.status === 403) {
+          localStorage.removeItem('accessToken');
+          setToken('');
+        }
+        throw new Error(recData.message || 'Failed to fetch records');
+      }
       setRecords(recData.records || []);
       if (sumRes.ok) {
         const sumData = await sumRes.json();
