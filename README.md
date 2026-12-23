@@ -126,6 +126,21 @@ Start the backend:
 npm start
 ```
 
+### Render Deployment
+
+Deploy the backend with the included `render.yaml`. In the Render dashboard,
+set these environment variables for the `jaipur-clinic-api` service:
+
+- `MONGO_URI`: a real MongoDB Atlas connection string
+- `JWT_ACCESS_SECRET`: a long random value
+- `JWT_REFRESH_SECRET`: a different long random value
+- `CORS_ORIGIN`: the deployed frontend URL
+
+Do not commit a real `MONGO_URI` or JWT secret. Never use `USERNAME`,
+`PASSWORD`, `<password>`, or another placeholder value in Render. In MongoDB
+Atlas, allow the Render service network through Atlas Network Access and use a
+database user with access to the application database.
+
 ### 3. Seed Demo Data
 
 ```bash
